@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(convert -size 128x128 xc:white -fill red -draw \"rectangle 0,0 127,5\" -draw \"rectangle 0,122 127,127\" -draw \"rectangle 0,0 5,127\" -draw \"rectangle 122,0 127,127\" -fill black -gravity center -pointsize 48 -annotate 0 \"T\" icon128.png)",
+      "Bash(convert icon128.png -resize 48x48 icon48.png)",
+      "Bash(convert icon128.png -resize 16x16 icon16.png)",
+      "Bash(magick -size 128x128 xc:white -fill red -draw \"rectangle 0,0 127,5\" -draw \"rectangle 0,122 127,127\" -draw \"rectangle 0,0 5,127\" -draw \"rectangle 122,0 127,127\" icon128.png)",
+      "Bash(magick icon128.png -resize 48x48 icon48.png)",
+      "Bash(magick icon128.png -resize 16x16 icon16.png)"
+    ]
+  }
+}
