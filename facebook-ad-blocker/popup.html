@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 280px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      padding: 20px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .shield {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .stats {
+      background: #16213e;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .stats .count {
+      font-size: 32px;
+      font-weight: 700;
+      color: #4fc3f7;
+    }
+
+    .stats .label {
+      font-size: 12px;
+      color: #90a4ae;
+      margin-top: 2px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #16213e;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .toggle-row span {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #455a64;
+      border-radius: 24px;
+      transition: background 0.3s;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.3s;
+    }
+
+    .toggle input:checked + .slider {
+      background: #4fc3f7;
+    }
+
+    .toggle input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    .status {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 11px;
+      color: #78909c;
+    }
+
+    .status.active {
+      color: #66bb6a;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="shield">🛡️</span>
+    <h1>FB Ad Blocker</h1>
+  </div>
+
+  <div class="stats">
+    <div class="count" id="count">0</div>
+    <div class="label">Ads, Stories & Reels blocked</div>
+  </div>
+
+  <div class="toggle-row">
+    <span>Ad Blocking</span>
+    <label class="toggle">
+      <input type="checkbox" id="toggle" checked />
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="status active" id="status">Protection active</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
