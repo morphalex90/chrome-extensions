@@ -59,46 +59,65 @@
     }
   });
 
+  // Strip zero-width/invisible Unicode characters Facebook uses to obfuscate text
+  function normalizeText(str) {
+    return str.replace(/[\u200B-\u200F\u2060\u2061\u2062\u2063\u2064\uFEFF\u00AD\u034F\u061C\u180E\u2800]/g, "").trim();
+  }
+
   /**
    * Check if an element contains sponsored/ad indicators.
    */
   function isSponsoredPost(element) {
-    // Method 1: Check for "Sponsored" link text
-    // Facebook renders "Sponsored" using individual <span> elements or
-    // an anchor with specific attributes to make it harder to detect.
-    const links = element.querySelectorAll('a[href*="ads/about"], a[href*="/ads/"], a[role="link"]');
+    // Method 1: If the post contains a link to Facebook's ad disclosure, it's an ad
+    const adLinks = element.querySelectorAll('a[href*="ads/about"], a[href*="/ads/"]');
+    if (adLinks.length > 0) return true;
+
+    // Method 2: Check link text (with zero-width char stripping)
+    const links = element.querySelectorAll('a[role="link"]');
     for (const link of links) {
-      const text = link.textContent.trim();
+      const text = normalizeText(link.textContent);
       if (SPONSORED_LABELS.some((label) => text === label)) {
         return true;
       }
     }
 
-    // Method 2: Check for "Sponsored" rendered as individual character spans
-    // Facebook sometimes splits "Sponsored" across multiple span elements
+    // Method 3: Check for "Sponsored" rendered as individual character spans
+    // Facebook splits "Sponsored" across multiple nested span elements
     const spans = element.querySelectorAll("span");
     for (const span of spans) {
-      // Only check leaf-level spans that might reconstruct "Sponsored"
-      if (span.children.length > 0 && span.children.length <= 15) {
-        const reconstructed = Array.from(span.children)
-          .map((child) => child.textContent)
-          .join("");
-        if (SPONSORED_LABELS.some((label) => reconstructed === label)) {
-          return true;
-        }
+      // Check direct text content (normalized)
+      if (span.children.length === 0) continue;
+      if (span.children.length > 15) continue;
+
+      // Reconstruct text from child elements
+      const reconstructed = normalizeText(
+        Array.from(span.children).map((child) => child.textContent).join("")
+      );
+      if (SPONSORED_LABELS.some((label) => reconstructed === label)) {
+        return true;
+      }
+
+      // Also check with deeper nesting — Facebook sometimes nests spans 2-3 levels deep
+      const deepText = normalizeText(span.textContent);
+      if (
+        span.children.length <= 12 &&
+        span.querySelector("span") &&
+        SPONSORED_LABELS.some((label) => deepText === label)
+      ) {
+        return true;
       }
     }
 
-    // Method 3: Check aria-label attributes
+    // Method 4: Check aria-label attributes
     const ariaElements = element.querySelectorAll("[aria-label]");
     for (const el of ariaElements) {
-      const label = el.getAttribute("aria-label");
+      const label = normalizeText(el.getAttribute("aria-label") || "");
       if (SPONSORED_LABELS.some((l) => label === l)) {
         return true;
       }
     }
 
-    // Method 4: Check use elements referencing ad-related SVG symbols
+    // Method 5: Check for ad-related SVG symbol references
     const useElements = element.querySelectorAll("use[href], use[xlink\\:href]");
     for (const use of useElements) {
       const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
@@ -135,9 +154,23 @@
 
   /**
    * Hide an ad element and track the count.
+   * Refuses to hide elements that are too large (likely major layout containers).
    */
   function hideElement(element) {
     if (element.dataset.adBlocked) return;
+
+    // Safety: never hide the main feed, role="main", role="feed", or body-level containers
+    const role = element.getAttribute("role");
+    if (role === "main" || role === "feed" || role === "navigation") return;
+    if (element === document.body || element === document.documentElement) return;
+
+    // Safety: don't hide elements taller than 1500px — likely a feed/layout container
+    const rect = element.getBoundingClientRect();
+    if (rect.height > 1500) return;
+
+    // Safety: don't hide elements that contain multiple posts (feed wrappers)
+    if (element.querySelectorAll('[role="article"]').length > 1) return;
+
     element.dataset.adBlocked = "true";
     element.style.display = "none";
     blockedCount++;
@@ -160,6 +193,27 @@
    */
   function scanAndBlock() {
     if (!enabled) return;
+
+    // Debug: search the entire page for "Sponsored" text to understand Facebook's DOM
+    const allLinks = document.querySelectorAll("a");
+    for (const link of allLinks) {
+      const text = normalizeText(link.textContent);
+      if (SPONSORED_LABELS.some((label) => text === label)) {
+        console.log("[FB Ad Blocker] Found Sponsored link:", link.outerHTML.substring(0, 200));
+        const closestArticle = link.closest('[role="article"]');
+        console.log("[FB Ad Blocker] Closest article:", closestArticle ? "found" : "NOT found");
+        if (closestArticle) {
+          console.log("[FB Ad Blocker] Article children:", closestArticle.children.length, "innerHTML length:", closestArticle.innerHTML.length);
+        }
+        // Walk up and log each ancestor
+        let el = link;
+        for (let i = 0; i < 8; i++) {
+          el = el.parentElement;
+          if (!el || el === document.body) break;
+          console.log("[FB Ad Blocker] Ancestor", i, ":", el.tagName, el.getAttribute("role"), el.className?.substring?.(0, 60));
+        }
+      }
+    }
 
     // Strategy 1: Scan all role="article" elements (feed posts)
     const articles = document.querySelectorAll('[role="article"]');
@@ -226,47 +280,61 @@
       hideElement(container);
     }
 
-    // Method 2: Find by heading text "Stories" or "Reels"
-    const headings = document.querySelectorAll('h2, h3, span[dir="auto"]');
+    // Method 2: Find by heading text "Stories" or "Reels" (only actual headings, not all spans)
+    const headings = document.querySelectorAll("h2, h3, h4");
     for (const heading of headings) {
       const text = heading.textContent.trim();
       if (STORIES_REELS_LABELS.includes(text)) {
-        // Walk up to find a sizeable section container
+        // Walk up a few levels to find the section container, but not too far
         let container = heading;
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 5; i++) {
           if (!container.parentElement || container.parentElement === document.body) break;
-          container = container.parentElement;
-          // A stories/reels tray is typically wide — stop when we find a large container
+          const parent = container.parentElement;
+          const parentRole = parent.getAttribute("role");
+          if (parentRole === "main" || parentRole === "feed") break;
+          container = parent;
+          // A stories/reels tray is typically wide — stop when we find a large enough container
           if (container.offsetWidth > 500 && container.offsetHeight > 150) break;
         }
         hideElement(container);
       }
     }
 
-    // Method 3: Target links to /stories/ and /reel/ in a carousel-like container
+    // Method 3: Target horizontal carousel containers with story/reel links
     const storyLinks = document.querySelectorAll(
       'a[href*="/stories/"], a[href*="/reel/"]'
     );
     for (const link of storyLinks) {
-      // Find the scrollable tray parent (horizontal carousel)
+      // Only target links that are inside a horizontal scrollable tray (carousel)
       let container = link;
-      for (let i = 0; i < 10; i++) {
+      let foundCarousel = false;
+      for (let i = 0; i < 6; i++) {
         if (!container.parentElement || container.parentElement === document.body) break;
         container = container.parentElement;
+        const parentRole = container.getAttribute("role");
+        if (parentRole === "main" || parentRole === "feed") break;
         const style = window.getComputedStyle(container);
-        // Stories/Reels trays use horizontal scroll
         if (
-          (style.overflowX === "auto" || style.overflowX === "scroll" || style.overflowX === "hidden") &&
+          (style.overflowX === "auto" || style.overflowX === "scroll") &&
           container.offsetWidth > 400
         ) {
-          // Go one more level up to get the full section with the header
-          if (container.parentElement && container.parentElement !== document.body) {
+          // Go one more level up to get the section with the header
+          if (
+            container.parentElement &&
+            container.parentElement !== document.body &&
+            container.parentElement.getAttribute("role") !== "main" &&
+            container.parentElement.getAttribute("role") !== "feed"
+          ) {
             container = container.parentElement;
           }
+          foundCarousel = true;
           break;
         }
       }
-      hideElement(container);
+      // Only hide if we actually found a carousel — don't hide random story links
+      if (foundCarousel) {
+        hideElement(container);
+      }
     }
   }
 
